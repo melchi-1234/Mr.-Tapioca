@@ -88,7 +88,7 @@ function compareBundle(directory, label, manifest, allowedExtra = new Set()) {
   const missing = [];
   const differs = [];
   const same = [];
-  if (!existsSync(directory)) return { label, missing: ["(bundle directory)"], differs, extra: [], assetMissing: [], assetDiffer: [], assetExtra: [] };
+  if (!existsSync(directory)) return { label, missing: ["(bundle directory)"], differs, same, extra: [], assetMissing: [], assetDiffer: [], assetExtra: [] };
 
   for (const f of manifest.files) {
     const rootPath = join(REPO, f);
@@ -630,12 +630,13 @@ function checkPartners() {
       "Reward V2 issuance must stay off until a policy is declared, which is a business decision, not a migration detail.");
   }
 
-  // The two signed shops as of Aug 2026. A shop leaving the file is a legitimate
+  // The signed shops (U Tea + Dream Tea Aug 2026, Uni Uni Sep 3 2026). A shop leaving the file is a legitimate
   // one-line edit (the pitch promises they come off the day they ask), so this
   // is a WARN that asks for confirmation, never a failure that blocks a release.
   const EXPECTED = [
     ["u-tea-collegetown", "U Tea"],
     ["dream-tea-poke-ithaca", "Dream Tea & Poké"],
+    ["uni-uni-jersey-city", "Uni Uni"],
   ];
   for (const [id, name] of EXPECTED) {
     if (!res.shops.some((s) => s.id === id)) {

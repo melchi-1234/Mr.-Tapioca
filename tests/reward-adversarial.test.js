@@ -1517,11 +1517,11 @@ test("a shop id the server could not store is an error, not a clean parse", () =
   const anonymous = RC.parse({ shops: [SHOP({ id: undefined })] });
   assert.match(anonymous.errors.join(" "), /has no id/);
 
-  // The two REAL shops are unaffected. This is the line that matters most.
+  // The REAL shops are unaffected. This is the line that matters most.
   const live = RC.parse(LIVE_PARTNERS);
   assert.deepEqual(live.errors, []);
   assert.deepEqual(live.shops.map((x) => x.id).sort(),
-    ["dream-tea-poke-ithaca", "u-tea-collegetown"]);
+    ["dream-tea-poke-ithaca", "u-tea-collegetown", "uni-uni-jersey-city"]);
 });
 
 test("a cap larger than the server's CHECK allows is an error", () => {
@@ -1660,13 +1660,16 @@ test("the live partners.json parses clean and matches what the shops were told",
   assert.equal(cfg.policyState, "declared");
   assert.equal(cfg.policies[0].kind, "global_passport");
   assert.equal(cfg.policies[0].requiredMinutes, 240);
-  assert.equal(cfg.shops.length, 2);
+  assert.equal(cfg.shops.length, 3);
   const u = cfg.shops.find((s) => s.id === "u-tea-collegetown");
   const d = cfg.shops.find((s) => s.id === "dream-tea-poke-ithaca");
+  const j = cfg.shops.find((s) => s.id === "uni-uni-jersey-city");
   assert.equal(u.perk, "10% off your drink");
   assert.equal(d.perk, "5% off your drink");
+  assert.equal(j.perk, "1 free standard topping with any regular-priced drink (1 per day, not combinable with other promotions)");
   assert.equal(RC.barFor(u), 240);
   assert.equal(RC.barFor(d), 240);
+  assert.equal(RC.barFor(j), 240);
   assert.equal(u.perUserLimit, null, "no cap was ever agreed, so none may be invented");
   assert.equal(d.perUserLimit, null);
 });

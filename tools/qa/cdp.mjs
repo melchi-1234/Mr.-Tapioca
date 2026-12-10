@@ -44,6 +44,8 @@ export async function launchChrome({ port = 9333, width = 375, height = 812 } = 
     "--no-default-browser-check",
     "--disable-extensions",
     "--disable-background-networking",
+    // QA runs must be silent: the app plays lofi music and sound effects.
+    "--mute-audio",
     // A deterministic clock is not available, but a deterministic viewport is.
     `--window-size=${width},${height}`,
     "about:blank",
