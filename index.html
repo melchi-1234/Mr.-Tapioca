@@ -348,8 +348,8 @@
       <div class="partners">
         <span class="chip gold">Partner rewards</span>
         <h2 style="font-size:clamp(1.5rem,3.4vw,2.1rem);font-weight:900;margin:12px 0 6px">Real focus, real boba</h2>
-        <p style="color:#5a3d2f;max-width:48ch;margin:0 auto">Study four cumulative hours and earn a one-time perk you can redeem in person at a partner shop. These are our first three partners, and the list grows from here.</p>
-        <div class="prow">
+        <p style="color:#5a3d2f;max-width:48ch;margin:0 auto">Study four cumulative hours and earn a one-time perk you can redeem in person at a partner shop. <span id="partnerCountLine">These are our first three partners, and the list grows from here.</span></p>
+        <div class="prow" id="partnerCards">
           <div class="pcard">
             <div class="name">U Tea</div>
             <div class="perk">10% off your drink</div>
@@ -397,5 +397,37 @@
       </div>
     </div>
   </footer>
+  <script>
+  // The partner cards above are the no-JS fallback. partners.json is the live
+  // list (adding or pulling a shop is a one-file edit, see CLAUDE.md), so when it
+  // loads, the cards are rebuilt from it and this page can never fall behind it
+  // again. Anything malformed is skipped, never guessed at.
+  (function () {
+    var box = document.getElementById("partnerCards");
+    var line = document.getElementById("partnerCountLine");
+    if (!box || !window.fetch) return;
+    fetch("partners.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var shops = (data && Array.isArray(data.shops) ? data.shops : []).filter(function (s) {
+          return s && typeof s.name === "string" && s.name.trim() &&
+                 typeof s.perk === "string" && s.perk.trim() &&
+                 typeof s.address === "string" && s.address.trim();
+        });
+        if (!shops.length) return;
+        box.textContent = "";
+        shops.forEach(function (s) {
+          var card = document.createElement("div"); card.className = "pcard";
+          [["name", s.name], ["perk", s.perk], ["loc", s.address]].forEach(function (f) {
+            var d = document.createElement("div"); d.className = f[0]; d.textContent = f[1].trim(); card.appendChild(d);
+          });
+          box.appendChild(card);
+        });
+        var words = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+        if (line) line.textContent = shops.length === 1
+          ? "This is our first partner, and the list grows from here."
+          : "These are our first " + (words[shops.length] || shops.length) + " partners, and the list grows from here.";
+      }).catch(function () { /* keep the static cards */ });
+  })();
+  </script>
 </body>
 </html>
