@@ -21,14 +21,14 @@ Goal file and ledger: `docs/DEC-2026-HARDENING-GOAL.md`.
 - The Nov 2 cloud session on `partner-shops-landing` left no branch and no PR.
 
 ## What this run fixed
-(commits on `claude/dec-2026-hardening-25fb2d`)
+(commit hashes as deployed on `feature-work`)
 
-- **0938e17** Tests: 4 of 747 tests had been failing since Uni Uni was added in September (they still expected exactly two shops), and the release checker crashed instead of reporting a missing iOS bundle. Now 748/748 pass. QA Chrome launches muted.
-- **e8cfc1b** QA sweep script: the "both partner shops" map state tried to fit Jersey City and Ithaca in one view. Now 30/30 states capture with zero JS errors.
-- **10a7c9d** Landing page listed only two partner shops ("our first two partners"). Uni Uni added.
-- Study Squad weekly board (see commit list below for the hash): for anyone west of UTC, finishing a drink or changing status on a Sunday evening pushed last week's whole total as the new week's figure, and it stuck on every friend's board for the week. The push now uses the server's UTC Monday. Weekly quests and Weekly Wrapped keep the local Monday. Test added.
-- Landing partner cards are now built from `partners.json`, so adding a shop updates the landing page too.
-- Support page: FAQ said the squad never shows if you are focusing, which contradicted the opt-in "Let friends see when I'm brewing" switch. Fixed. Added a public Music Credits list (all 12 tracks, CC BY attribution reachable without the app), with a test that keeps it in sync with the app.
+- **8fc7735** Tests: 4 of 747 tests had been failing since Uni Uni was added in September (they still expected exactly two shops), and the release checker crashed instead of reporting a missing iOS bundle. Now all tests pass (749 after this run's additions). QA Chrome launches muted.
+- **5a2dd3f** QA sweep script: the "both partner shops" map state tried to fit Jersey City and Ithaca in one view. Now 30/30 states capture with zero JS errors.
+- **b951924** Landing page listed only two partner shops ("our first two partners"). Uni Uni added.
+- **5601254** Study Squad weekly board: for anyone west of UTC, finishing a drink or changing status on a Sunday evening pushed last week's whole total as the new week's figure, and it stuck on every friend's board for the week. The push now uses the server's UTC Monday. Weekly quests and Weekly Wrapped keep the local Monday. Test added.
+- **0e2f172** Landing partner cards are now built from `partners.json`, so adding a shop updates the landing page too.
+- **a8c71f0** Support page: FAQ said the squad never shows if you are focusing, which contradicted the opt-in "Let friends see when I'm brewing" switch. Fixed. Added a public Music Credits list (all 12 tracks, CC BY attribution reachable without the app), with a test that keeps it in sync with the app.
 - Privacy policy: now discloses that the landing page loads its font from Google Fonts.
 
 ## Checked and fine
@@ -39,7 +39,7 @@ Goal file and ledger: `docs/DEC-2026-HARDENING-GOAL.md`.
 - `tools/check-release.mjs`: all checks pass (needs `npm run ios:sync` first in a fresh checkout).
 
 ## Deploy log
-(filled in as deploys happen)
+- **2026-12-10 06:10 UTC**: pushed 9138b96..24ca41d to `feature-work` (the 7 commits above; the Oct 29 docs commit 6a17ee3 on `partner-shops-landing` was deliberately left out, as it was kept off the public branch). Pages build "built" at 24ca41d, live sw.js = v248, live app.js/index/support/privacy byte-identical to the commit. Silent smoke test against https://mrtapioca.me: all 28 steps pass at 375 and 1280, zero console errors; live landing shows all 3 partner cards built from partners.json. No rollback needed.
 
 ## Still broken / not done
 - `www.mrtapioca.me` over https shows a certificate error (DNS, see "Needs you").
