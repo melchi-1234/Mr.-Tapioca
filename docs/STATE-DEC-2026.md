@@ -60,6 +60,7 @@ Goal file and ledger: `docs/DEC-2026-HARDENING-GOAL.md`.
 4. **Dream Tea & Poke**: the August note says their yes was verbal, not written, and their site says they are closed for winter break (about Dec 21 to Jan 12) and on Wednesdays. Get a one-line written confirmation when they reopen. Nothing was removed.
 
 ## When you unpause (ranked)
+0. Your main checkout is on `feature-work` at 9138b96 with some untracked files; run `git pull` there first (the live branch moved to this run's commits).
 1. Do "Needs you" 1 and 2 (10 minutes total).
 2. Next native build (1.2.1): fix the ShieldAction switch warning, update the App Store description, and run the Pomodoro-with-blocking check on a real iPhone (still never run).
 3. Delete the stale branches (`build-13`, `codex/overnight-1-1-1`, old agent worktrees) once you have looked at them.
