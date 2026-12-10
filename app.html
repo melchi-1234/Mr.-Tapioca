@@ -819,6 +819,15 @@
           <span id="rewardPearls">+0 pearls</span>
         </div>
         <div id="partnerReward" class="partner"></div>
+        <!-- Try before you buy: shown only when this drink was brewed wearing a paid
+             look on its one free try (renderTrialOffer). The button sits outside the
+             method=dialog form so buying does not close the card. Closing the card
+             without buying puts the previous look back (onRewardDialogClose). -->
+        <div id="trialOffer" class="trial-offer" hidden>
+          <p id="trialOfferTitle" class="trial-offer-title"></p>
+          <p class="trial-offer-copy">Keep this look, or it goes back to the shop when you close this card.</p>
+          <button id="trialKeepBtn" type="button" class="shop-preview-btn trial-keep-btn">✦ Keep it for $1.99</button>
+        </div>
         <!-- Real-shop reward progress. The bar and the "3h 40m of 4h" are the same
              number the Boba Map sheet shows, surfaced here because the drink-complete
              screen is the one moment a student is definitely looking. Hidden entirely

@@ -371,6 +371,8 @@ const state = {
   // that has to be remembered, and its length is what stops a double-spend.
   perkRedemptions: [],
   owned: [],
+  tried: [],             // paid looks that have had their one free try-on
+  trial: null,           // { id, type, prev, at } while a paid look is tried on
   spent: 0,
   phase: "focus",
   breakDuration: 600,
@@ -884,6 +886,12 @@ function loadState(opts) {
     if (!Array.isArray(state.collection)) state.collection = [];
     if (!Array.isArray(state.rewards))    state.rewards = [];
     if (!Array.isArray(state.owned))      state.owned = [];
+    // Try before you buy: the one paid look being tried on right now, and every
+    // paid look that has already had its one try (see startTrial()).
+    state.tried       = readJSON("bobaFocusTried", []);
+    if (!Array.isArray(state.tried)) state.tried = [];
+    state.tried       = state.tried.filter((id) => typeof id === "string");
+    state.trial       = sanitizeTrial(readJSON("bobaFocusTrial", null));
     state.skin        = localStorage.getItem("bobaFocusSkin") || "";
     state.displayName = localStorage.getItem("bobaFocusName") || "";
     state.friends     = readJSON("bobaFocusFriends", []);
@@ -1045,6 +1053,8 @@ function saveState() {
   localStorage.setItem("bobaFocusRewards",      JSON.stringify(state.rewards));
   localStorage.setItem("bobaFocusPerkRedemptions", JSON.stringify(state.perkRedemptions || []));
   localStorage.setItem("bobaFocusOwned",        JSON.stringify(state.owned));
+  localStorage.setItem("bobaFocusTried",        JSON.stringify(state.tried || []));
+  localStorage.setItem("bobaFocusTrial",        JSON.stringify(state.trial || null));
   localStorage.setItem("bobaFocusSpent",        JSON.stringify(state.spent));
   localStorage.setItem("bobaFocusBonusPearls",  JSON.stringify(state.bonusPearls));
   localStorage.setItem("bobaFocusBlockPenalty", JSON.stringify(state.blockPenalty));
@@ -2252,6 +2262,7 @@ async function clearProgress() {
   state.badges = [];
   state.skin = "";
   state.shopTheme = "cozy";
+  state.trial = null;         // the look snaps back with everything else; tried[] stays
   state.base = "classic";
   state.topping = "pearls";
   state.unlockedBases = ["classic"];
@@ -2273,6 +2284,9 @@ async function clearProgress() {
 function equipItem(itemId, silent) {
   const item = SHOP_ITEMS.find(i => i.id === itemId);
   if (!item) return;
+  // Picking any look of the same kind ends a try-on: either they just bought the
+  // tried item (IAP.buy lands here) or they chose something else to wear.
+  if (state.trial && state.trial.type === item.type) state.trial = null;
   state[item.type] = item.value;
   if (item.type === "skin") {
     saveState();
@@ -2293,11 +2307,145 @@ function equipItem(itemId, silent) {
 }
 
 function unequipItem(type) {
+  if (state.trial && state.trial.type === type) state.trial = null;
   state[type] = DEFAULTS[type];
   saveState();
   if (type === "skin") refreshMaker();
   renderAll();
   playSfx("tap");
+}
+
+// ── Try before you buy ───────────────────────────────────────────────────────
+// A paid skin or background ($1.99 on iPhone) could only be judged from a 48px
+// card, so almost nobody bought one. Now each paid look can be worn ONCE, free,
+// until the drink in progress is finished. The drink-complete card then offers
+// to keep it; closing the card puts the old look back.
+//
+// Fair by construction: a trial is cosmetic only, it never touches pearls, and
+// each item gets exactly one try ever (state.tried survives Clear Progress), so
+// trying can never become a way to wear paid art for free. A try that is never
+// finished ends on its own after TRIAL_MAX_MS. iPhone only: the web has no store
+// to buy from, so it keeps its "get the iPhone app" preview.
+const TRIAL_MAX_MS = 24 * 60 * 60 * 1000;
+
+// Shape-check a stored trial. Anything malformed is dropped rather than trusted,
+// because a bad record here would otherwise pin a paid look on for good.
+function sanitizeTrial(t) {
+  if (!t || typeof t !== "object") return null;
+  const item = SHOP_ITEMS.find((i) => i.id === t.id);
+  if (!item || !item.premium || item.type !== t.type) return null;
+  if (typeof t.prev !== "string") return null;
+  if (!(typeof t.at === "number" && isFinite(t.at) && t.at > 0)) return null;
+  return { id: t.id, type: t.type, prev: t.prev, at: t.at };
+}
+
+function trialItem() {
+  const t = state.trial;
+  return t ? SHOP_ITEMS.find((i) => i.id === t.id) || null : null;
+}
+
+function isTrialItem(item) {
+  return !!(item && state.trial && state.trial.id === item.id);
+}
+
+function canTryOn(item) {
+  return !!(item && item.premium) &&
+    typeof IAP !== "undefined" && IAP.available() &&
+    !isOwned(item.id) &&
+    !(state.tried || []).includes(item.id) &&
+    !state.trial;
+}
+
+function startTrial(itemId) {
+  const item = SHOP_ITEMS.find((i) => i.id === itemId);
+  if (!canTryOn(item)) return false;
+  if (!Array.isArray(state.tried)) state.tried = [];
+  state.trial = { id: item.id, type: item.type, prev: state[item.type], at: Date.now() };
+  state.tried.push(item.id);
+  state[item.type] = item.value;
+  saveState();
+  closeSheets();   // step back so they can see the new look, same as equipItem()
+  if (item.type === "skin") refreshMaker();
+  renderAll();
+  playSfx("success");
+  haptic(8);
+  pulseMaker("pop", 420);
+  els.makerSpeech.textContent = item.type === "shopTheme"
+    ? "Ooh, fancy. Let's study here."
+    : "Ooh, how do I look?";
+  showToast(`✦ Trying on ${item.name} until this drink is done`);
+  return true;
+}
+
+// The look they were wearing before the try, if they may still wear it. Falls
+// back to the default when that look is gone (refunded, or Clear Progress).
+function trialRestoreValue(t) {
+  const prev = SHOP_ITEMS.find((i) => i.type === t.type && i.value === t.prev);
+  if (prev && (prev.price === 0 || isOwned(prev.id))) return t.prev;
+  return DEFAULTS[t.type];
+}
+
+// End the current try. Keeps the look only if it is now truly owned (bought here
+// or restored from another device). Returns true when the look went back.
+function endTrial(announce) {
+  const t = state.trial;
+  if (!t) return false;
+  state.trial = null;
+  const item = SHOP_ITEMS.find((i) => i.id === t.id);
+  const kept = !!(item && state.owned.includes(item.id));
+  if (!kept && item && state[t.type] === item.value) state[t.type] = trialRestoreValue(t);
+  saveState();
+  if (t.type === "skin") refreshMaker();
+  renderAll();
+  if (!kept && item && announce) {
+    showToast(`${item.name} went back to the shop. It's there whenever you want it.`);
+  }
+  return !kept;
+}
+
+// A try that was never finished ends after a day. Not mid-drink: the promise was
+// "until this drink is done", so a running session keeps it to the finish.
+function expireStaleTrial() {
+  const t = state.trial;
+  if (!t || state.running) return false;
+  const age = Date.now() - t.at;
+  if (age >= 0 && age < TRIAL_MAX_MS) return false;
+  return endTrial(true);
+}
+
+// The keep-it offer on the drink-complete card. Shown only while a try is on.
+function renderTrialOffer() {
+  const box = document.getElementById("trialOffer");
+  if (!box) return;
+  const item = trialItem();
+  const show = !!item && !isOwned(item.id) && typeof IAP !== "undefined" && IAP.available();
+  box.hidden = !show;
+  if (!show) return;
+  const what = item.type === "shopTheme" ? "in" : "as";
+  document.getElementById("trialOfferTitle").textContent = `You brewed this one ${what} ${item.name} ✦`;
+  const btn = document.getElementById("trialKeepBtn");
+  btn.dataset.iap = item.id;
+  btn.disabled = false;
+  btn.textContent = `✦ Keep it for ${IAP.prices[item.id] || "$1.99"}`;
+}
+
+async function keepTrialItem() {
+  const btn = document.getElementById("trialKeepBtn");
+  const itemId = btn && btn.dataset.iap;
+  if (!itemId || !isTrialItem({ id: itemId })) return;
+  playSfx("tap");
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = "…";
+  let r = null;
+  try { r = await IAP.buy(itemId); }
+  catch (e) { showToast("Purchase didn't go through. You weren't charged."); }
+  if (r && r.state === "purchased") {
+    btn.textContent = "✦ It's yours!";
+  } else {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 }
 
 function renderShop() {
@@ -2307,6 +2455,16 @@ function renderShop() {
   const allSkins = SHOP_ITEMS.filter(i => i.type === "skin");
   const themes   = SHOP_ITEMS.filter(i => i.type === "shopTheme");
   const boosts   = SHOP_ITEMS.filter(i => i.type === "consumable");
+
+  // A paid look that isn't owned: the price, plus "Try it on" while its one free
+  // try is unused, or a "Trying on" badge while it is being worn.
+  function premiumAction(item) {
+    if (!IAP.available()) return `<button class="shop-preview-btn" data-premium="${item.id}">✦ $1.99</button>`;
+    const buy = `<button class="shop-preview-btn" data-iap="${item.id}">✦ ${IAP.prices[item.id] || "$1.99"}</button>`;
+    if (isTrialItem(item)) return `<span class="shop-equipped-badge">Trying on</span>${buy}`;
+    if (canTryOn(item))    return `${buy}<button class="shop-unequip-btn shop-try-btn" data-try="${item.id}">Try it on</button>`;
+    return buy;
+  }
 
   function renderBoostCard(item) {
     const have   = state[item.consumableKey] || 0;
@@ -2332,15 +2490,15 @@ function renderShop() {
     const premiumBadge = item.premium ? `<span class="shop-premium-flag">✦</span>` : "";
 
     let action = "";
-    if (equipped) {
+    if (equipped && item.premium && !owned && isTrialItem(item)) {
+      action = premiumAction(item);
+    } else if (equipped) {
       action = isDefault
         ? `<span class="shop-equipped-badge">Default</span>`
         : `<span class="shop-equipped-badge">${item.premium ? "✦ " : ""}Equipped</span>
            <button class="shop-unequip-btn" data-unequip="${item.type}">Unequip</button>`;
     } else if (item.premium && !owned) {
-      action = IAP.available()
-        ? `<button class="shop-preview-btn" data-iap="${item.id}">✦ ${IAP.prices[item.id] || "$1.99"}</button>`
-        : `<button class="shop-preview-btn" data-premium="${item.id}">✦ $1.99</button>`;
+      action = premiumAction(item);
     } else if (owned) {
       action = `<button class="shop-equip-btn" data-equip="${item.id}">Equip</button>`;
     } else {
@@ -2378,15 +2536,15 @@ function renderShop() {
     const preview   = `<div class="shop-theme-preview" style="background:${item.color}${bg ? ` url('${bg}') center 28%/cover no-repeat` : ""}"></div>`;
 
     let action = "";
-    if (equipped) {
+    if (equipped && item.premium && !owned && isTrialItem(item)) {
+      action = premiumAction(item);
+    } else if (equipped) {
       action = isDefault
         ? `<span class="shop-equipped-badge">Default</span>`
         : `<span class="shop-equipped-badge">${item.premium ? "✦ " : ""}Equipped</span>
            <button class="shop-unequip-btn" data-unequip="${item.type}">Unequip</button>`;
     } else if (item.premium && !owned) {
-      action = IAP.available()
-        ? `<button class="shop-preview-btn" data-iap="${item.id}">✦ ${IAP.prices[item.id] || "$1.99"}</button>`
-        : `<button class="shop-preview-btn" data-premium="${item.id}">✦ $1.99</button>`;
+      action = premiumAction(item);
     } else if (owned) {
       action = `<button class="shop-equip-btn" data-equip="${item.id}">Equip</button>`;
     } else {
@@ -2447,6 +2605,9 @@ function renderShop() {
   });
   els.shopGrid.querySelectorAll("[data-unequip]").forEach(btn => {
     btn.addEventListener("click", () => unequipItem(btn.dataset.unequip));
+  });
+  els.shopGrid.querySelectorAll("[data-try]").forEach(btn => {
+    btn.addEventListener("click", () => startTrial(btn.dataset.try));
   });
 }
 
@@ -2905,7 +3066,7 @@ const IAP = {
           // Fall back to the DEFAULT, not "". "" is fine for skin (base) but a
           // blank shopTheme matches no .scene[data-theme="…"] rule and renders
           // the room with NO background until the user re-equips one.
-          if (cur && cur.premium && !state.owned.includes(cur.id)) state[key] = DEFAULTS[key];
+          if (cur && cur.premium && !state.owned.includes(cur.id) && !isTrialItem(cur)) state[key] = DEFAULTS[key];
         }
       }
       if (granted || revoked) {
@@ -4139,6 +4300,7 @@ function showReward(reward) {
   els.rewardPearls.textContent = `+${reward.pearls} pearl${reward.pearls !== 1 ? "s" : ""}`;
   els.rewardDrink.style.setProperty("--drink-color", BASES[state.base].color);
   renderRewardPartner(reward);
+  renderTrialOffer();
 
   if (typeof els.rewardDialog.showModal === "function") {
     els.rewardDialog.showModal();
@@ -4153,6 +4315,9 @@ function showReward(reward) {
 
 function onRewardDialogClose() {
   // elapsed was already reset + saved in completeSession(); just continue the flow.
+  // The drink a try-on lasted for is done. Kept it? It stays. Otherwise the old
+  // look comes back now, after they have seen the card, not before.
+  endTrial(true);
   updateCup();
   celebrate();   // happy hop + treat burst now that the modal is out of the way
   startBreakOffer();
@@ -9126,6 +9291,10 @@ function wireEvents() {
   // ── Tap Mr. Tapioca for a little personality line ────────────────────────
   els.makerWrap.addEventListener("click", showMakerLine);
 
+  // ── Keep the look that was tried on (drink-complete card) ────────────────
+  const trialKeepBtn = document.getElementById("trialKeepBtn");
+  if (trialKeepBtn) trialKeepBtn.addEventListener("click", keepTrialItem);
+
   // ── Share the finished-drink card ────────────────────────────────────────
   const shareBtn = document.getElementById("shareRewardBtn");
   if (shareBtn) shareBtn.addEventListener("click", () => {
@@ -9266,6 +9435,7 @@ function wireEvents() {
         if (state.running && state.phase === "focus") { startMusic("focus"); startAmbience(); }
       }
       reconcileStreakFreezes();   // returning after a missed day → auto-protect the streak
+      expireStaleTrial();         // a try-on left unfinished for a day goes back
       renderStats();
     }
   });
@@ -9406,6 +9576,7 @@ renderAmbiencePicker();
 renderMusicCredits();
 
 reconcileStreakFreezes();   // spend freezes to bridge any missed days before first paint
+expireStaleTrial();         // before first paint, so an expired look never flashes on
 renderAll();
 setMakerState("idle");
 scheduleFidget();     // start the occasional idle look-around

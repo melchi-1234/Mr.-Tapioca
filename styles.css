@@ -4092,6 +4092,28 @@ dialog[open] .reward-confetti span:nth-child(7) { animation-delay: 0.02s; }
    the outlined dashed pill entirely so the reward card doesn't show a hollow
    frame with nothing inside it. */
 .partner:empty { display: none; }
+
+/* Try before you buy: the keep-it offer on the drink-complete card. Gold like
+   every other paid control, quieter than the coupon-style partner perk. [hidden]
+   is restated because this rule sets its own display. */
+.trial-offer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 2px;
+  padding: 12px 14px;
+  border: 2px solid var(--gold);
+  border-radius: 14px;
+  background: #fff8e1;
+}
+.trial-offer[hidden] { display: none; }
+.trial-offer-title { margin: 0; font-weight: 950; font-size: 0.9rem; color: var(--bark); }
+.trial-offer-copy { margin: 0; font-size: 0.76rem; font-weight: 750; color: var(--bark-mid); }
+.trial-keep-btn { min-height: 44px; margin-top: 2px; }
+.trial-keep-btn:disabled { opacity: 0.7; }
+/* "Try it on" sits under the price: a quiet text key, teal like Equip. */
+.shop-try-btn { border-color: var(--teal); color: var(--teal); }
 .partner {
   margin: 14px 0 4px;
   padding: 13px;
