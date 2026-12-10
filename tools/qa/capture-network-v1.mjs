@@ -658,21 +658,27 @@ async function openMapAndAssert(page, { wantPartners, wantNames, bannerTest, ban
   // moves; no data is touched.
   let framed = null;
   if (framePartners) {
+    // Frame only the partners this state is about (wantNames). Since Uni Uni
+    // (Jersey City) joined in Sep 2026, fitting EVERY live partner zooms out to
+    // span two states and the two Ithaca pins land on the same pixel.
+    const frameNames = JSON.stringify(wantNames || []);
     await page.eval(`(() => {
-      const b = L.latLngBounds(livePartners.map(p => [p.lat, p.lng]));
+      const want = ${frameNames};
+      window.__qaFramed = livePartners.filter(p => !want.length || want.includes(p.name));
+      const b = L.latLngBounds(window.__qaFramed.map(p => [p.lat, p.lng]));
       mapObj.fitBounds(b, { padding: [56, 56], maxZoom: 16, animate: false });
       return true;
     })()`);
     await sleep(700);
     framed = await page.eval(`(() => {
       const b = mapObj.getBounds();
-      const pts = livePartners.map(p => mapObj.latLngToContainerPoint([p.lat, p.lng]));
+      const pts = window.__qaFramed.map(p => mapObj.latLngToContainerPoint([p.lat, p.lng]));
       let minSep = Infinity;
       for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
         minSep = Math.min(minSep, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
       }
       return {
-        allIn: livePartners.every(p => b.contains([p.lat, p.lng])),
+        allIn: window.__qaFramed.every(p => b.contains([p.lat, p.lng])),
         minSep: Math.round(minSep), zoom: mapObj.getZoom()
       };
     })()`);
