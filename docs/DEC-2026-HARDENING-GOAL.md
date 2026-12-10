@@ -40,3 +40,5 @@ users, public posts, deleting user data.
 
 ## Ledger
 - 2026-12-10: goal file written; branch reset onto partner-shops-landing (6a17ee3).
+- 2026-12-10: audit done (live = feature-work 9138b96, sw v247; App Store 1.2.0 live since Sep 1). Tests 747 had 4 failures (stale Uni Uni counts + checker crash) -> fixed 0938e17. iOS sim build OK (Xcode 26.6). Smoke flows pass both widths. QA sweep fix e8cfc1b. Landing partners fix.
+- 2026-12-10 (block 2): squad UTC-week fix 8b29090, support/privacy fixes 1fae49b, landing from partners.json 89d8685. Full tests pass (serial). drink_events + www DNS + App Store copy -> Needs you.
