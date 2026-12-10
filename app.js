@@ -1773,18 +1773,39 @@ const WEEKDAY_FULL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // or two friends comparing numbers are reading two different windows and the
 // board means nothing. UTC because the server rolls week_minutes over on
 // date_trunc('week', now() at time zone 'utc'), and the two have to agree.
+//
+// weekStartOrdinal() is the user's LOCAL Monday. The weekly quest and Weekly
+// Wrapped key on it, which is right for them: a student's week starts when their
+// own Monday starts. The leaderboard push must NOT use it (see below).
 function weekStartOrdinal() {
   const ord = keyToOrdinal(localDateKey(new Date()));
   // Ordinal 0 is 1970-01-01, a Thursday, so Monday is at ordinal % 7 === 4.
   return ord - ((ord % 7) + 3) % 7;
 }
 
-function calendarWeekMinutes() {
-  const start = weekStartOrdinal();
+// The SERVER's Monday: 00:00 UTC. Fixed Dec 2026. calendarWeekMinutes used the
+// local Monday, so for anyone west of UTC there was a gap every Sunday evening
+// (7pm in New York, 4pm in California) where the server had already rolled to the
+// new week but the client still pushed last week's whole total. The server took it
+// as the new week's opening figure, and because it only lets week_minutes go UP
+// within a week, that stale number then sat on every friend's board until the
+// next rollover.
+function squadWeekStartOrdinal(nowMs) {
+  const ord = Math.floor((nowMs == null ? Date.now() : nowMs) / 86400000);
+  return ord - ((ord % 7) + 3) % 7;
+}
+
+// A drink's UTC day. `at` is the real finish instant (1.2.0+); drinks banked
+// before it only have the local dateKey, which is close enough for anything old.
+function drinkUtcOrdinal(d) {
+  return Number.isFinite(d.at) ? Math.floor(d.at / 86400000) : keyToOrdinal(d.dateKey);
+}
+
+function calendarWeekMinutes(nowMs) {
+  const start = squadWeekStartOrdinal(nowMs);
   let total = 0;
   for (const d of state.collection) {
-    const o = keyToOrdinal(d.dateKey);
-    if (o >= start) total += d.minutes;
+    if (drinkUtcOrdinal(d) >= start) total += d.minutes;
   }
   return total;
 }

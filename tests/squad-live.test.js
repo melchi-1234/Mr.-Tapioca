@@ -193,3 +193,41 @@ test("myStatusKey reports idle whenever the switch is off", () => {
   assert.equal(run({ sharePresence: true, running: false, phase: "break-offer" }), "break");
   assert.equal(run({ sharePresence: true, running: false, phase: "focus" }), "idle");
 });
+
+test("the week total pushed to the server uses the server's UTC Monday, not the local one", () => {
+  // Dec 2026 fix. The server rolls week_minutes over at Monday 00:00 UTC and only
+  // lets it rise within a week. A client that summed by its LOCAL Monday pushed
+  // last week's whole total on Sunday evening (US time), and the server stamped it
+  // as the new week's opening figure, where it stayed all week.
+  const src = ["function keyToOrdinal", "function squadWeekStartOrdinal",
+               "function drinkUtcOrdinal", "function calendarWeekMinutes"]
+    .map((head) => {
+      const i = app.indexOf(head);
+      assert.ok(i >= 0, head + " exists");
+      // Each is a small top-level function: take up to the first "\n}\n".
+      return app.slice(i, app.indexOf("\n}\n", i) + 2);
+    }).join("\n");
+  const state = { collection: [
+    // Last week: 600 minutes, finished Wed Dec 16 2026 at noon UTC.
+    { minutes: 600, dateKey: "2026-12-16", at: Date.UTC(2026, 11, 16, 12) },
+    // Sunday Dec 20 at 8pm in New York = Mon Dec 21 01:00 UTC: the new server week.
+    { minutes: 30, dateKey: "2026-12-20", at: Date.UTC(2026, 11, 21, 1) },
+  ] };
+  const fns = new Function("state", src + "\nreturn { squadWeekStartOrdinal, calendarWeekMinutes };")(state);
+
+  const sundayEveningNY = Date.UTC(2026, 11, 21, 1, 30);   // server already in the Dec 21 week
+  const monday = fns.squadWeekStartOrdinal(sundayEveningNY);
+  assert.equal(new Date(monday * 86400000).toISOString().slice(0, 10), "2026-12-21");
+  assert.equal(fns.calendarWeekMinutes(sundayEveningNY), 30,
+    "only the drink inside the server's week counts; last week's 600 must not be pushed");
+
+  // And an hour before the UTC rollover (before the 30-min drink existed) the old
+  // week is still the current one.
+  const late = state.collection.pop();
+  assert.equal(fns.calendarWeekMinutes(Date.UTC(2026, 11, 20, 23)), 600);
+  state.collection.push(late);
+
+  // A pre-1.2.0 drink with no `at` falls back to its dateKey.
+  state.collection.push({ minutes: 15, dateKey: "2026-12-22" });
+  assert.equal(fns.calendarWeekMinutes(Date.UTC(2026, 11, 23, 12)), 45);
+});
